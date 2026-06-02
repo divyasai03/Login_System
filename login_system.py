@@ -1,17 +1,29 @@
 from flask import Flask, render_template, request, redirect, url_for
-import mysql.connector
+import sqlite3
 
 app = Flask(__name__)
-
+DATABASE = 'flask_project.db'
 
 # Database connection
 def get_db_connection():
-    return mysql.connector.connect(
-        host="localhost",
-        user="root",
-        password="mysql@123",
-        database="flask_project"
-    )
+    # row_factory allows us to access columns by name like user['username']
+    conn = sqlite3.connect(DATABASE)
+    conn.row_factory = sqlite3.Row 
+    return conn
+
+# Helper function to initialize the database table if it doesn't exist
+def init_db():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS user_data (
+            username TEXT PRIMARY KEY,
+            password TEXT NOT NULL,
+            profile_name TEXT NOT NULL
+        )
+    ''')
+    conn.commit()
+    conn.close()
 
 # 1. Welcome Page
 @app.route('/')
@@ -28,11 +40,17 @@ def register():
 
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("INSERT INTO user_data (username, password, profile_name) VALUES (%s, %s, %s)",
-                       (username, password, profile_name))
-        conn.commit()
-        cursor.close()
-        conn.close()
+        try:
+            # SQLite uses '?' as the placeholder instead of '%s'
+            cursor.execute("INSERT INTO user_data (username, password, profile_name) VALUES (?, ?, ?)",
+                           (username, password, profile_name))
+            conn.commit()
+        except sqlite3.IntegrityError:
+            # Handles case where username already exists (since it's a Primary Key)
+            return "Username already exists!", 400
+        finally:
+            cursor.close()
+            conn.close()
 
         return redirect(url_for('login'))
     return render_template('register.html')
@@ -46,20 +64,25 @@ def login():
 
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM user_data WHERE username=%s ;", (username,))
+        # SQLite uses '?' as the placeholder
+        cursor.execute("SELECT * FROM user_data WHERE username = ?", (username,))
         user = cursor.fetchone()
+        cursor.close()
+        conn.close()
          
-        if  user[0]==username and  user[1] ==password:
-            return render_template("home.html",profile_name=user[2])
-        
+        # Because of conn.row_factory = sqlite3.Row, we can access by column names safely
+        if user and user['username'] == username and user['password'] == password:
+            return render_template("home.html", profile_name=user['profile_name'])
+        else:
+            return "Invalid credentials", 401
         
     return render_template('login.html')
 
 # 4. Home Page
 @app.route('/home')
 def home():
-    
     return redirect(url_for('login'))
 
 if __name__ == '__main__':
+    init_db()  # Automatically creates the database/table on startup if missing
     app.run(debug=True)
