@@ -1,8 +1,12 @@
 from flask import Flask, render_template, request, redirect, url_for
 import sqlite3
+import os
 
 app = Flask(__name__)
-DATABASE = 'flask_project.db'
+
+# --- FIX: Force an absolute path to prevent duplicate databases ---
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATABASE = os.path.join(BASE_DIR, 'flask_project.db')
 
 # Database connection
 def get_db_connection():
@@ -85,4 +89,7 @@ def home():
 
 if __name__ == '__main__':
     init_db()  # Automatically creates the database/table on startup if missing
+    print("==================================================")
+    print(f"👉 YOUR FLASK DB IS LOCATED HERE: {DATABASE}")
+    print("==================================================")
     app.run(debug=True)
